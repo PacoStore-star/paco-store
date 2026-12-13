@@ -104,9 +104,9 @@ h2{margin-top:0}
 </main>
 
 <script>
-const URL="https://ncswavdqnsbmmplzfbxt.supabase.co";
+const SUPABASE_URL="https://ncswavdqnsbmmplzfbxt.supabase.co";
 const KEY="sb_publishable_wcWlVDUe2wI3CiIU2tYJHw_k4Vb3mIw";
-const db=window.supabase.createClient(URL,KEY);
+const db=window.supabase.createClient(SUPABASE_URL,KEY);
 
 const $=id=>document.getElementById(id);
 let products=[], privateCosts=[], orders=[];
