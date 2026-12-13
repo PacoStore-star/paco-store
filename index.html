@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Paco Store | متجرك الإلكتروني</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Arial,sans-serif;background:#faf8f4;color:#29251f}
+    header{background:#fff;padding:20px 7%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eee}
+    .logo{font-size:27px;font-weight:bold;letter-spacing:2px}
+    header a{color:#29251f;text-decoration:none}
+    .hero{padding:65px 7%;background:#eee7dc;text-align:center}
+    .hero h1{font-size:38px;margin:0 0 15px}
+    .hero p{color:#665c50}
+    .container{max-width:1150px;margin:auto;padding:35px 18px}
+    h2{margin-bottom:25px}
+    .products{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px}
+    .product{background:white;border-radius:13px;overflow:hidden;border:1px solid #eee}
+    .product img{width:100%;height:210px;object-fit:cover;background:#eee}
+    .info{padding:16px}
+    .price{font-weight:bold;font-size:19px;margin:12px 0}
+    button{background:#302a23;color:white;border:0;padding:13px 20px;border-radius:7px;cursor:pointer}
+    button:hover{opacity:.85}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .order{background:white;padding:25px;border-radius:13px;max-width:650px;margin:35px auto;border:1px solid #eee}
+    input,select,textarea{width:100%;padding:13px;margin:8px 0 15px;border:1px solid #ddd;border-radius:7px;font-size:15px}
+    label{font-weight:bold}
+    .muted{color:#777;font-size:13px}
+    footer{text-align:center;padding:25px;background:#eee7dc;margin-top:40px}
+    .empty{text-align:center;padding:30px;color:#777}
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo">PACO STORE</div>
+  <a href="#products">المنتجات | Produits</a>
+</header>
+
+<section class="hero">
+  <h1>مرحبا بك في Paco Store</h1>
+  <p>اكتشف منتجات متنوعة بأثمنة مناسبة وتوصيل حتى لباب دارك.</p>
+  <p>Bienvenue chez Paco Store</p>
+  <a href="#products"><button>اكتشف المنتجات</button></a>
+</section>
+
+<main class="container">
+  <h2 id="products">منتجاتنا | Nos produits</h2>
+  <div id="productsList" class="products">
+    <p class="empty">جاري تحميل المنتجات...</p>
+  </div>
+
+  <section class="order" id="order">
+    <h2>تأكيد الطلبية | Confirmer la commande</h2>
+    <form id="orderForm">
+      <label>الاسم الكامل | Nom complet</label>
+      <input id="customerName" required minlength="2" maxlength="100" placeholder="الاسم الكامل">
+
+      <label>رقم الهاتف | Téléphone</label>
+      <input id="customerPhone" required maxlength="20" placeholder="06XXXXXXXX">
+
+      <label>المدينة | Ville</label>
+      <input id="city" required maxlength="100" placeholder="المدينة">
+
+      <label>العنوان | Adresse</label>
+      <input id="address" required maxlength="500" placeholder="العنوان بالتفصيل">
+
+      <label>المنتج | Produit</label>
+      <select id="productSelect" required>
+        <option value="">اختار المنتج</option>
+      </select>
+
+      <label>الكمية | Quantité</label>
+      <input id="quantity" type="number" min="1" value="1" required>
+
+      <label>ملاحظات | Notes</label>
+      <textarea id="notes" maxlength="500" rows="3" placeholder="ملاحظات إضافية (اختياري)"></textarea>
+
+      <button id="submitBtn" type="submit" style="width:100%">إرسال الطلب عبر WhatsApp</button>
+      <p class="muted">سيتم تسجيل الطلب ثم فتح WhatsApp لإرسال رسالة تأكيد.</p>
+    </form>
+    <p id="message" role="status"></p>
+  </section>
+</main>
+
+<footer>
+  <strong>PACO STORE</strong>
+  <p>شكراً لثقتكم بنا ❤️</p>
+</footer>
+
+<script>
+const SUPABASE_URL = "https://ncswavdqnsbmmplzfbxt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_wcWlVDUe2wI3CiIU2tYJHw_k4Vb3mIw";
+const WHATSAPP_NUMBER = "212611421325";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let products = [];
+
+const list = document.getElementById("productsList");
+const select = document.getElementById("productSelect");
+const message = document.getElementById("message");
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  }[c]));
+}
+
+async function loadProducts() {
+  list.innerHTML = '<p class="empty">جاري تحميل المنتجات...</p>';
+
+  const {data, error} = await db
+    .from("products")
+    .select("id,name,description,category,image_url,selling_price,stock")
+    .eq("active", true)
+    .order("created_at", {ascending:false});
+
+  if(error) {
+    list.innerHTML = '<p class="empty">تعذر تحميل المنتجات. حاول مرة أخرى لاحقاً.</p>';
+    console.error(error);
+    return;
+  }
+
+  products = data || [];
+  select.innerHTML = '<option value="">اختار المنتج</option>';
+
+  if(!products.length) {
+    list.innerHTML = '<p class="empty">لا توجد منتجات حالياً. قريباً سنضيف منتجات جديدة.</p>';
+    return;
+  }
+
+  list.innerHTML = products.map(p => `
+    <article class="product">
+      <img src="${escapeHTML(p.image_url || 'https://placehold.co/600x400?text=Paco+Store')}" alt="${escapeHTML(p.name)}">
+      <div class="info">
+        <h3>${escapeHTML(p.name)}</h3>
+        <p>${escapeHTML(p.description || '')}</p>
+        <div class="price">${Number(p.selling_price).toFixed(2)} DH</div>
+        <p class="muted">${Number(p.stock)>0 ? 'متوفر' : 'غير متوفر'}</p>
+        <button type="button" ${Number(p.stock)<=0?'disabled':''} onclick="chooseProduct('${p.id}')">
+          اطلب الآن
+        </button>
+      </div>
+    </article>
+  `).join("");
+
+  products.forEach(p => {
+    if(Number(p.stock)>0) {
+      const option = document.createElement("option");
+      option.value = p.id;
+      option.textContent = p.name + " — " + Number(p.selling_price).toFixed(2) + " DH";
+      select.appendChild(option);
+    }
+  });
+}
+
+function chooseProduct(id) {
+  select.value = id;
+  document.getElementById("order").scrollIntoView({behavior:"smooth"});
+}
+
+document.getElementById("orderForm").addEventListener("submit", async function(e) {
+  e.preventDefault();
+  const button = document.getElementById("submitBtn");
+  button.disabled = true;
+  message.textContent = "جاري تسجيل الطلب...";
+
+  const product = products.find(p => p.id === select.value);
+  const quantity = Number(document.getElementById("quantity").value);
+
+  if(!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 50 || quantity > Number(product.stock)) {
+    message.textContent = "المنتج أو الكمية غير صالحة أو الكمية غير متوفرة.";
+    button.disabled = false;
+    return;
+  }
+
+  const customer = {
+    customer_name: document.getElementById("customerName").value.trim(),
+    customer_phone: document.getElementById("customerPhone").value.trim(),
+    city: document.getElementById("city").value.trim(),
+    address: document.getElementById("address").value.trim(),
+    notes: document.getElementById("notes").value.trim()
+  };
+
+  const {error} = await db.from("orders").insert([{
+    product_id: product.id,
+    product_name: product.name,
+    ...customer,
+    quantity: quantity
+  }]);
+
+  if(error) {
+    console.error(error);
+    message.textContent = "تعذر تسجيل الطلب. المرجو المحاولة لاحقاً.";
+    button.disabled = false;
+    return;
+  }
+
+  const total = Number(product.selling_price) * quantity;
+  const text = `طلبية جديدة من Paco Store%0Aالمنتج: ${encodeURIComponent(product.name)}%0Aالكمية: ${quantity}%0Aالثمن الإجمالي: ${total.toFixed(2)} DH%0Aالاسم: ${encodeURIComponent(customer.customer_name)}%0Aالهاتف: ${encodeURIComponent(customer.customer_phone)}%0Aالمدينة: ${encodeURIComponent(customer.city)}%0Aالعنوان: ${encodeURIComponent(customer.address)}%0Aملاحظات: ${encodeURIComponent(customer.notes)}`;
+
+  message.textContent = "تم تسجيل الطلب! افتح WhatsApp وأرسل رسالة التأكيد.";
+  window.location.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${text}`;
+  button.disabled = false;
+});
+
+loadProducts();
+</script>
+</body>
+</html>
