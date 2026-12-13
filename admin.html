@@ -1,0 +1,323 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paco Store - Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5f0;color:#302a23;font-family:Arial}
+header{background:#302a23;color:white;padding:20px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:1100px;margin:auto;padding:20px}
+.card{background:white;border:1px solid #eee;border-radius:12px;padding:20px;margin:15px 0}
+input,textarea,select{width:100%;padding:12px;margin:7px 0 14px;border:1px solid #ddd;border-radius:7px}
+button{background:#302a23;color:white;border:0;padding:11px 17px;border-radius:7px;cursor:pointer;margin:4px}
+button.danger{background:#a32f2f}
+button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.stat{background:#eee7dc;padding:18px;border-radius:10px}
+.stat strong{display:block;font-size:25px;margin-top:10px}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{text-align:right;padding:12px;border-bottom:1px solid #eee}
+.tablewrap{overflow-x:auto}
+.hidden{display:none!important}
+small{color:#777}
+h2{margin-top:0}
+</style>
+</head>
+<body>
+<header>
+  <strong>PACO STORE | ADMIN</strong>
+  <button id="logout" class="hidden">تسجيل الخروج</button>
+</header>
+
+<main>
+<section id="login" class="card">
+  <h2>دخول المدير</h2>
+  <label>البريد الإلكتروني</label>
+  <input id="email" type="email" placeholder="Email" required>
+  <label>كلمة المرور</label>
+  <input id="password" type="password" placeholder="Password" required>
+  <button id="loginBtn">تسجيل الدخول</button>
+  <p id="loginMessage"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+  <h2>لوحة التحكم</h2>
+  <div class="grid">
+    <div class="stat">عدد المنتجات<strong id="productCount">0</strong></div>
+    <div class="stat">عدد الطلبيات<strong id="orderCount">0</strong></div>
+    <div class="stat">مبيعات الطلبات المسلمة<strong id="sales">0 DH</strong></div>
+    <div class="stat">الربح التقديري<strong id="profit">0 DH</strong></div>
+  </div>
+
+  <section class="card">
+    <h2>إضافة / تعديل منتج</h2>
+    <input type="hidden" id="productId">
+    <label>اسم المنتج</label>
+    <input id="name" required placeholder="اسم المنتج">
+    <label>الوصف</label>
+    <textarea id="description" placeholder="وصف المنتج"></textarea>
+    <label>الصنف</label>
+    <input id="category" placeholder="مثلاً: أحذية، ساعات، إلكترونيات">
+    <label>ثمن البيع (DH)</label>
+    <input id="sellingPrice" type="number" min="0" step="0.01">
+    <label>ثمن الشراء (DH) - سري</label>
+    <input id="purchasePrice" type="number" min="0" step="0.01">
+    <label>اسم المورد - سري</label>
+    <input id="supplierName" placeholder="اسم المورد">
+    <label>هاتف المورد - سري</label>
+    <input id="supplierPhone" placeholder="هاتف المورد">
+    <label>المخزون</label>
+    <input id="stock" type="number" min="0" step="1" value="0">
+    <label>صورة المنتج</label>
+    <input id="image" type="file" accept="image/*">
+    <label><input id="active" type="checkbox" checked style="width:auto"> عرض المنتج في المتجر</label>
+    <br>
+    <button id="saveProduct">حفظ المنتج</button>
+    <button id="clearForm">إفراغ الخانات</button>
+    <p id="productMessage"></p>
+  </section>
+
+  <section class="card">
+    <h2>المنتجات</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>المنتج</th><th>البيع</th><th>الشراء</th><th>المخزون</th><th>الإجراءات</th></tr></thead>
+        <tbody id="productsTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>الطلبيات</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>الزبون</th><th>الهاتف</th><th>المنتج</th><th>الكمية</th><th>المدينة</th><th>الحالة</th></tr></thead>
+        <tbody id="ordersTable"></tbody>
+      </table>
+    </div>
+  </section>
+</section>
+</main>
+
+<script>
+const URL="https://ncswavdqnsbmmplzfbxt.supabase.co";
+const KEY="sb_publishable_wcWlVDUe2wI3CiIU2tYJHw_k4Vb3mIw";
+const db=window.supabase.createClient(URL,KEY);
+
+const $=id=>document.getElementById(id);
+let products=[], privateCosts=[], orders=[];
+
+function safe(v){
+ return String(v??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+function money(n){return Number(n||0).toFixed(2)+" DH"}
+
+async function checkAdmin(){
+ const {data,error}=await db.rpc("is_admin");
+ if(error||data!==true){
+  await db.auth.signOut();
+  $("loginMessage").textContent="هذا الحساب ليس لديه صلاحية المدير.";
+  return false;
+ }
+ $("login").classList.add("hidden");
+ $("dashboard").classList.remove("hidden");
+ $("logout").classList.remove("hidden");
+ await refresh();
+ return true;
+}
+
+$("loginBtn").onclick=async()=>{
+ $("loginMessage").textContent="جاري التحقق...";
+ const {error}=await db.auth.signInWithPassword({
+  email:$("email").value.trim(),
+  password:$("password").value
+ });
+ if(error){$("loginMessage").textContent="خطأ في الدخول: "+error.message;return}
+ await checkAdmin();
+};
+
+$("logout").onclick=async()=>{
+ await db.auth.signOut();
+ location.reload();
+};
+
+async function refresh(){
+ const p=await db.from("products").select("*").order("created_at",{ascending:false});
+ const c=await db.from("product_private").select("*");
+ const o=await db.from("orders").select("*").order("created_at",{ascending:false});
+ if(p.error||c.error||o.error){
+  alert("تعذر تحميل البيانات. تحقق من صلاحيات قاعدة البيانات.");
+  console.error(p.error,c.error,o.error);
+  return;
+ }
+ products=p.data||[];
+ privateCosts=c.data||[];
+ orders=o.data||[];
+ renderProducts();
+ renderOrders();
+ calculate();
+}
+
+function renderProducts(){
+ $("productCount").textContent=products.length;
+ $("productsTable").innerHTML=products.map(p=>{
+  const c=privateCosts.find(x=>x.product_id===p.id);
+  return `<tr>
+   <td>${safe(p.name)}<br><small>${p.active?"ظاهر":"مخفي"}</small></td>
+   <td>${money(p.selling_price)}</td>
+   <td>${money(c?.purchase_price)}</td>
+   <td>${p.stock}</td>
+   <td>
+    <button onclick="editProduct('${p.id}')">تعديل</button>
+    <button class="danger" onclick="deleteProduct('${p.id}')">حذف</button>
+   </td>
+  </tr>`;
+ }).join("");
+}
+
+function renderOrders(){
+ $("orderCount").textContent=orders.length;
+ $("ordersTable").innerHTML=orders.map(o=>`
+ <tr>
+  <td>${safe(o.customer_name)}</td>
+  <td>${safe(o.customer_phone)}</td>
+  <td>${safe(o.product_name)}</td>
+  <td>${o.quantity}</td>
+  <td>${safe(o.city)}</td>
+  <td>
+   <select onchange="changeStatus('${o.id}',this.value)">
+    ${["new","confirmed","shipped","delivered","cancelled"].map(s=>
+     `<option value="${s}" ${o.status===s?"selected":""}>${({
+      new:"جديد",confirmed:"مؤكد",shipped:"تم الشحن",
+      delivered:"تم التسليم",cancelled:"ملغى"
+     })[s]}</option>`).join("")}
+   </select>
+  </td>
+ </tr>`).join("");
+}
+
+function calculate(){
+ const delivered=orders.filter(o=>o.status==="delivered");
+ const sales=delivered.reduce((sum,o)=>{
+  const p=products.find(x=>x.id===o.product_id);
+  return sum+(Number(p?.selling_price||0)*o.quantity);
+ },0);
+ const profit=delivered.reduce((sum,o)=>{
+  const p=products.find(x=>x.id===o.product_id);
+  const c=privateCosts.find(x=>x.product_id===o.product_id);
+  return sum+((Number(p?.selling_price||0)-Number(c?.purchase_price||0))*o.quantity);
+ },0);
+ $("sales").textContent=money(sales);
+ $("profit").textContent=money(profit);
+}
+
+function clearForm(){
+ ["productId","name","description","category","sellingPrice",
+ "purchasePrice","supplierName","supplierPhone"].forEach(id=>$(id).value="");
+ $("stock").value=0;
+ $("active").checked=true;
+ $("image").value="";
+}
+$("clearForm").onclick=clearForm;
+
+window.editProduct=id=>{
+ const p=products.find(x=>x.id===id);
+ const c=privateCosts.find(x=>x.product_id===id);
+ if(!p)return;
+ $("productId").value=p.id;
+ $("name").value=p.name;
+ $("description").value=p.description||"";
+ $("category").value=p.category||"";
+ $("sellingPrice").value=p.selling_price;
+ $("purchasePrice").value=c?.purchase_price||0;
+ $("supplierName").value=c?.supplier_name||"";
+ $("supplierPhone").value=c?.supplier_phone||"";
+ $("stock").value=p.stock;
+ $("active").checked=p.active;
+ window.scrollTo({top:0,behavior:"smooth"});
+};
+
+$("saveProduct").onclick=async()=>{
+ const id=$("productId").value;
+ const name=$("name").value.trim();
+ const price=Number($("sellingPrice").value);
+ const stock=Number($("stock").value);
+ const cost=Number($("purchasePrice").value);
+ if(!name||!Number.isFinite(price)||price<0||
+ !Number.isInteger(stock)||stock<0||
+ !Number.isFinite(cost)||cost<0){
+  $("productMessage").textContent="راجع الاسم والأثمنة والمخزون.";
+  return;
+ }
+ $("saveProduct").disabled=true;
+ $("productMessage").textContent="جاري الحفظ...";
+ try{
+  let imageUrl=products.find(p=>p.id===id)?.image_url||null;
+  const file=$("image").files[0];
+  let productId=id;
+  if(!id)productId=crypto.randomUUID();
+
+  if(file){
+   if(!file.type.startsWith("image/")||file.size>5*1024*1024)
+    throw Error("اختار صورة لا تتجاوز 5MB.");
+   const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"");
+   const path=productId+"/"+crypto.randomUUID()+"."+ext;
+   const {error}=await db.storage.from("product-images").upload(path,file,{upsert:false});
+   if(error)throw error;
+   imageUrl=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+  }
+
+  const record={
+   name,description:$("description").value.trim(),
+   category:$("category").value.trim(),
+   selling_price:price,stock,active:$("active").checked,
+   image_url:imageUrl
+  };
+  const result=id
+   ?await db.from("products").update(record).eq("id",id)
+   :await db.from("products").insert({...record,id:productId});
+  if(result.error)throw result.error;
+
+  const {error:costError}=await db.from("product_private").upsert({
+   product_id:productId,
+   purchase_price:cost,
+   supplier_name:$("supplierName").value.trim(),
+   supplier_phone:$("supplierPhone").value.trim()
+  });
+  if(costError)throw costError;
+  clearForm();
+  $("productMessage").textContent="تم حفظ المنتج.";
+  await refresh();
+ }catch(e){
+  console.error(e);
+  $("productMessage").textContent="تعذر الحفظ: "+(e.message||"خطأ");
+ }
+ $("saveProduct").disabled=false;
+};
+
+window.deleteProduct=async id=>{
+ if(!confirm("واش متأكد من حذف المنتج؟"))return;
+ const {error}=await db.from("products").delete().eq("id",id);
+ if(error){alert("تعذر الحذف: "+error.message);return}
+ await refresh();
+};
+
+window.changeStatus=async(id,status)=>{
+ const {error}=await db.from("orders").update({status}).eq("id",id);
+ if(error){alert("تعذر تغيير الحالة: "+error.message);return}
+ await refresh();
+};
+
+(async()=>{
+ const {data}=await db.auth.getSession();
+ if(data.session)await checkAdmin();
+})();
+</script>
+</body>
+</html>
