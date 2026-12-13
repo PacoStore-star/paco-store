@@ -6,7 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Paco Store | متجرك الإلكتروني</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
+ .logo img {
+  width: 170px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+} <style>
     *{box-sizing:border-box}
     body{margin:0;font-family:Arial,sans-serif;background:#faf8f4;color:#29251f}
     header{background:#fff;padding:20px 7%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eee}
@@ -35,7 +40,9 @@
 </head>
 <body>
 <header>
-  <div class="logo">PACO STORE</div>
+  <div class="logo">
+  <img src="paco.png" alt="PACO STORE">
+</div>
   <a href="#products">المنتجات | Produits</a>
 </header>
 
